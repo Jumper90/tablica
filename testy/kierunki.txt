@@ -1,0 +1,180 @@
+Aleja Przyjaźni|
+Azory|
+Baba Jaga|
+Bagry|
+Bardosa|
+Biały Kościół Murownia Pętla|
+Bielany|
+Bielany Obwodnica|
+Bieżanowska|
+Bieżanów Potrzask|
+Bodzów|
+Borek Fałęcki|
+Bronowice Małe|
+Bronowice Wielkie Wschód|Bronowice W. Ws.
+Brzeźnica Dworzec|
+Buków Pętla|
+Będkowice Pętla|
+Centrum JP II|
+Chałupki|
+Chełm|
+Chobot Leśniczówka|
+Chrosna Pętla|
+Cichy Kącik|
+Cmentarz Olszanica|Cm. Olszanica
+Cmentarz Prądnik Czerwony|Cm. Prądnik Cz.
+Cmentarz Rakowicki|Cm. Rakowicki
+Cracovia Stadion|
+Czernichów Rynek|
+Czerwone Maki P+R|Czerwone Maki
+Czulice Kościół|
+Czułów Szkoła|
+Czułówek Kapliczka|
+Czyżyny Dworzec|
+Dworzec Główny Wschód|Dworzec Gł. Wsch.
+Dworzec Główny Zachód|Dworzec Gł. Zach.
+Dworzec Towarowy|Dw. Towarowy
+Dziekanowice Kapliczka|
+Dąbrowa Szlachecka Krzemiennik|
+Galicyjska|
+Giebułtów Morgi|
+Golkowice Pętla|
+Grabie Kościół|
+Grabówki Pętla|
+Grębałów|
+Górka Narodowa P+R|Górka Narodowa
+Górna Wieś Pętla|
+Iwanowice Dworskie Pętla|
+Jeziorzany Pętla|
+Kamień Szkoła|
+Karniowice Pętla|
+Kliny|
+Kliny Poranne|
+Kocmyrzów-Luborzyca Urząd Gminy|
+Kokotów SKA|
+Kombinat|
+Konary Pętla|
+Kopiec Kościuszki|
+Kopiec Wandy|
+Kosocice|
+Kostrze OSP|
+Kozienicka|
+Kraków Airport|
+Krowodrza Górka P+R|Krowodrza Górka
+Krzysztoforzyce Pętla|
+Kujawy|
+Kurdwanów P+R|
+Kurdwanów Południe|Kurdwanów Płd.
+Lesisko|
+Lindego|
+Mały Płaszów P+R|
+Michałowice P+R|
+Miejskie Centrum Opieki|Centrum Opieki
+Mistrzejowice|
+Mników Skały|
+Modlniczka Centrum Logistyczne|
+Mogilany Pętla|
+Morawica Centrum|
+Mydlniki Wapiennik SKA P+R|Mydlniki Wapien.
+Młynka Pętla|
+Na Załęczu|
+Narama Remiza|
+Nielepice Pętla|
+Niepołomice Dworzec|Niepołomice
+Nowa Wieś Szlachecka Pętla|
+Nowy Bieżanów P+R|N. Bieżanów P+R
+Nowy Bieżanów Południe|N. Bieżanów Płd.
+Nowy Kleparz|
+Ochodza Dwór|
+Ochodza Odwiśle|
+Ochojno Remiza|
+Olszanica Bory|
+Os. Gotyk|
+Os. Na Stoku|
+Os. Piastów|
+Os. Podwawelskie|Podwawelskie
+Osiedle Piastów|
+Owczary Pętla|
+Park Tetmajera|
+Piaski Nowe|
+Piaski Wielkie|
+Piaskowa|
+Pielgrzymowice Pętla|
+Plac Centralny im. R. Reagana|Plac Centralny
+Plac Na Stawach|
+Pleszów|
+Podgórki Tynieckie|
+Podgórze SKA|
+Podstolice Centrum|
+Podwierzbie|
+Przeginia Kościół|
+Przybyszewskiego|
+Przylasek Rusiecki|
+Prądnik Biały|
+Prądnik Biały Zachód|Prądnik B. Zach.
+Prądnik Czerwony P+R|Prądnik Cz. P+R
+Pękowice Ojcowska|
+Radwanowice Pętla|
+Radzikowskiego Osiedle|
+Rawałowice Kapliczka|
+Rondo Grunwaldzkie|Rondo Grunw.
+Rondo Matecznego|
+Rudawa Rynek|
+Ruszcza|
+Rybna Dolna|
+Rzeszotary Panciawa Pętla|
+Rżąka|
+Salwator|
+Sidzina|
+Skawina|
+Skawina Podgórki|
+Skawina SCK|
+Skawina Sąsiedzka Pętla|
+Skała Rynek|
+Skotniki Szkoła|
+Starowiślna|
+Stary Kleparz|
+Struga|
+Swoszowice SKA P+R|
+Szpital Okulistyczny|
+Szpital Rydygiera|
+Słomniki Osiedle|
+TAURON Arena Kraków Al. Pokoju|TAURON Arena
+Teatr Słowackiego|
+Tonie|
+Trojanowice Pętla|
+Trąbki P+R|
+Tyniec Kamieniołom|
+Ujazd Pętla|
+Wańkowicza|
+Wieczysta|
+Wieliczka Centrum|
+Wieliczka Cmentarz|
+Wieliczka Kampus|
+Wilków Pętla|
+Witkowice|
+Wola Radziszowska Pętla|
+Wołowice Kapliczka|
+Wróżenice|
+Wzgórza Krzesławickie|Krzesławickie
+Węgrzce Pętla|
+Węgrzce Wielkie Pętla|
+Węgrzynowice|
+Włosań Centrum|
+ZOO|
+Zabierzów Młyn|
+Zajezdnia Bieńczyce|
+Zajezdnia Nowa Huta|
+Zajezdnia Płaszów|Zajezd. Płaszów
+Zajezdnia Wola Duchacka|
+Zalew Nowohucki|
+Zastów Pętla|
+Zelków Pętla|
+Zesławice|
+Zielonki Marszowiec Pętla|
+Złocień|
+plac Centralny|
+Łagiewniki|
+Łososkowice Remiza|
+Świątniki Górne Urząd Miasta i Gminy|
+Żabiniec|

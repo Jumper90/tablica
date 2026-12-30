@@ -1,0 +1,32 @@
+{
+  "przystanki": [
+    { "przystanek": "Rżąka" }
+  ],
+  "dni": 3,
+  "skroty": {
+    "Bronowice Wielkie Wschód": "Bronowice W. Ws.",
+    "Cmentarz Olszanica": "Cm. Olszanica",
+    "Cmentarz Prądnik Czerwony": "Cm. Prądnik Cz.",
+    "Cmentarz Rakowicki": "Cm. Rakowicki",
+    "Czerwone Maki P+R": "Czerwone Maki",
+    "Dworzec Główny Wschód": "Dworzec Gł. Wsch.",
+    "Dworzec Główny Zachód": "Dworzec Gł. Zach.",
+    "Dworzec Towarowy": "Dw. Towarowy",
+    "Górka Narodowa P+R": "Górka Narodowa",
+    "Krowodrza Górka P+R": "Krowodrza Górka",
+    "Kurdwanów Południe": "Kurdwanów Płd.",
+    "Miejskie Centrum Opieki": "Centrum Opieki",
+    "Mydlniki Wapiennik SKA P+R": "Mydlniki Wapien.",
+    "Niepołomice Dworzec": "Niepołomice",
+    "Nowy Bieżanów P+R": "N. Bieżanów P+R",
+    "Nowy Bieżanów Południe": "N. Bieżanów Płd.",
+    "Os. Podwawelskie": "Podwawelskie",
+    "Plac Centralny im. R. Reagana": "Plac Centralny",
+    "Prądnik Biały Zachód": "Prądnik B. Zach.",
+    "Prądnik Czerwony P+R": "Prądnik Cz. P+R",
+    "Rondo Grunwaldzkie": "Rondo Grunw.",
+    "TAURON Arena Kraków Al. Pokoju": "TAURON Arena",
+    "Wzgórza Krzesławickie": "Krzesławickie",
+    "Zajezdnia Płaszów": "Zajezd. Płaszów"
+  }
+}
