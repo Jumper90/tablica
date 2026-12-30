@@ -1,0 +1,47 @@
+name: Test danych na zywo
+
+# Ręczny test: czy prognozy ZTP łączą się z rozkładem. Niczego nie zmienia i nie publikuje.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["testy/na_zywo.cpp", ".github/workflows/test-na-zywo.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Europe/Warsaw
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pobierz rozklad i trzy probki danych na zywo
+        run: |
+          curl -fsS "https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/odjazdy.txt" -o odjazdy.txt
+          head -4 odjazdy.txt
+          for i in 1 2 3; do
+            curl -fsS -D naglowki.txt https://gtfs.ztp.krakow.pl/TripUpdates_A.pb -o "a$i.pb"
+            [ $i = 3 ] || sleep 45
+          done
+          cat naglowki.txt
+      - name: Certyfikat serwera
+        run: echo | openssl s_client -connect gtfs.ztp.krakow.pl:443 -servername gtfs.ztp.krakow.pl -showcerts 2>/dev/null | grep -E " s:| i:|Protocol|Cipher|Verify"
+      - name: Surowe dane
+        run: |
+          pip install -q gtfs-realtime-bindings
+          python - <<'P'
+          from google.transit import gtfs_realtime_pb2 as g
+          m = g.FeedMessage(); m.ParseFromString(open("a3.pb", "rb").read())
+          plan = {w.split("|")[3] for w in open("odjazdy.txt") if w[0] != "#"}
+          tu = [e.trip_update for e in m.entity if e.HasField("trip_update")]
+          print("kursów:", len(tu), "wspólnych z rozkładem przystanku:", sum(t.trip.trip_id in plan for t in tu))
+          for t in tu[:3]: print(str(t)[:500])
+          for t in [t for t in tu if t.trip.trip_id in plan][:2]: print("PASUJE", str(t)[:900])
+          P
+      - name: Kod tablicy na prawdziwych danych
+        run: |
+          g++ -std=c++11 -O1 -Wall -fsanitize=address,undefined -I program/include testy/na_zywo.cpp -o na_zywo
+          ./na_zywo odjazdy.txt A a1.pb a2.pb a3.pb
