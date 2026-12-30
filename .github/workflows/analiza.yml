@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q gtfs-realtime-bindings && python -u analiza/petla.py
+      - run: pip install -q gtfs-realtime-bindings && python -u analiza/petla.py 40
