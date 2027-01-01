@@ -31,11 +31,14 @@ Gdy komputer nie widzi portu, zainstaluj sterownik CH340. Gdy wgrywanie nie rusz
 1. Tablica pokaże kod QR i hasło do sieci `Tablica-MPK`. Połącz z nią telefon.
 2. Wybierz domowe Wi-Fi (2,4 GHz), wpisz hasło i wklej adres `https://TWOJ-LOGIN.github.io/tablica/`.
    Adres z `odjazdy.txt` na końcu też działa. Zapisz. Pokaże się pierwszy przystanek z listy.
-3. Masz kilka przystanków? Po pierwszym pobraniu rozkładu otwórz ustawienia jeszcze raz i wybierz przystanek z listy.
+3. Inny przystanek? Po około 2 minutach działania otwórz ustawienia jeszcze raz (palec na ekranie przez 4 s), wpisz kilka liter nazwy i wybierz przystanek albo jeden słupek.
 
 Później ustawienia otwiera **przytrzymanie ekranu przez 4 sekundy**. Puste pole Wi-Fi zostawia obecną sieć.
 
 ## Przystanek, linia, kierunek
+W ustawieniach na telefonie wybierzesz dowolny przystanek z rozkładów ZTP, cały albo jeden słupek. Listę tablica pobiera raz na dobę.
+Przystanek domyślny i własne zestawy z filtrami ustawia się w repozytorium:
+
 Zmień listę `przystanki` w `rozklad/config.json` w repozytorium. Pliki przeliczą się same.
 
 ```json
@@ -74,7 +77,7 @@ Wolisz spokojny ekran z 5 odjazdami? W ustawieniach wpisz `0` w polu *Wygląd*.
 Kierunek ma 16 klapek. Dłuższą nazwę program skraca sam. Własny skrót (do 16 znaków) dopisz w `skroty` w `rozklad/config.json`.
 
 ## Gdy coś nie gra
-- **Czarny ekran:** odkomentuj `PANEL_ILI9341` albo `PANEL_ST7789` w `program/platformio.ini` i wgraj z kodu.
+- **Czarny albo krzywy ekran:** naciskaj krótko BOOT na płytce, aż obraz będzie prosty. Program ma 6 sterowników dla różnych partii wyświetlacza i zapamięta wybór. Numer widać w ustawieniach.
 - **Kolory jak na negatywie, obraz do góry nogami:** przełączniki w ustawieniach.
 - **Ściemnianie czujnikiem:** przytrzymaj ekran 1-3 sekundy, u góry zobaczysz odczyt (w wyglądzie zwykłym na dole). Sprawdź go w dzień i w nocy, a w ustawieniach
   wpisz próg pośrodku. Zero oznacza ściemnianie według godzin.

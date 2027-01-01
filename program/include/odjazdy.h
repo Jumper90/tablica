@@ -6,8 +6,9 @@
 
 namespace tab {
 
-constexpr int MAX_ODJ = 120;
+constexpr int MAX_ODJ = 200;
 constexpr int64_t WSTECZ = 45 * 60;       // tak bardzo spóźnione pojazdy jeszcze śledzimy
+constexpr int64_t WSTECZ_TLOK = 10 * 60;  // na zatłoczonym węźle brakuje miejsca, więc wystarczy tyle
 constexpr int64_t W_PRZOD = 8 * 3600;
 constexpr int64_t MAX_DOPAS = 10 * 3600;  // ten sam trip_id wraca co 24 h, dalej to inny dzień
 constexpr int64_t MAX_ODCHYL = 3 * 3600;  // większe odchylenie uznajemy za błąd w danych
@@ -74,7 +75,11 @@ class Lista : public rt::Odbiorca {
     ileStarych_ = 0;
     for (int i = 0; i < n; i++)
       if (o[i].stan != ROZKLAD) stare_[ileStarych_++] = Stary{o[i].kurs, o[i].zywy, o[i].kiedy, o[i].dzien, o[i].runda, o[i].nr, o[i].stan};
-    n = 0; wierszy_ = 0; oczek_ = -1; naglowek_ = false; }
+    n = 0; wierszy_ = 0; oczek_ = -1; naglowek_ = false; zaOknem = false; }
+
+  // Wiersze są posortowane po czasie. Gdy to pole jest prawdą, dalsza część pliku nic już nie wniesie.
+  bool zaOknem = false;
+  bool maNaglowek() const { return naglowek_; }
 
   bool wiersz(char* s, int64_t teraz) {
     size_t d = strlen(s);
@@ -96,8 +101,15 @@ class Lista : public rt::Odbiorca {
     if (ile != 9 && ile != 10) return false;   // dziesiąte pole (skrót) jest nieobowiązkowe
     wierszy_++;
     int64_t t = atoll(p[0]);
-    if (t < teraz - WSTECZ || t > teraz + W_PRZOD || n >= MAX_ODJ) return true;
+    if (t > teraz + W_PRZOD) zaOknem = true;
+    if (t < teraz - WSTECZ || zaOknem) return true;
     if (!pasuje(p[6], filtrLinii, true) || !pasuje(p[7], filtrKier, false)) return true;
+    if (n >= MAX_ODJ) {                        // robimy miejsce kosztem tych, które dawno odjechały
+      int k = 0;
+      while (k < n && o[k].plan < teraz - WSTECZ_TLOK) k++;
+      if (!k) { zaOknem = true; return true; }
+      memmove(o, o + k, sizeof(Odjazd) * (n - k)); n -= k;
+    }
     Odjazd& x = o[n++];
     memset(&x, 0, sizeof x);
     x.plan = t; x.dzien = (uint32_t)atol(p[1]); x.grupa = p[2][0];

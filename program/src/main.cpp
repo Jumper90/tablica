@@ -12,13 +12,9 @@
 #include <vector>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#if defined(PANEL_ILI9341) || defined(PANEL_ST7789)
 #include "panel_reczny.h"
-static PanelReczny lcd;
-#else
-#include <LGFX_AUTODETECT.hpp>
-static LGFX lcd;
-#endif
+static EkranCYD lcd;
+static int wersjaEkranu = 0;
 #include "ekran.h"
 #include "klapki.h"
 
@@ -28,8 +24,8 @@ static const char* ZTP = "https://gtfs.ztp.krakow.pl/TripUpdates_";
 static const char* SIEC_USTAWIEN = "Tablica-MPK";
 static const char* PLIK = "/odjazdy.txt";
 static const char* PLIK_TMP = "/nowy.txt";
-static const char* SPIS = "/przystanki.txt";
-static const uint32_t CO_ILE_ZYWE = 30000, CO_ILE_PLIK = 3600000, CO_ILE_OKNO = 600000;
+static const char* SPIS = "/spis.txt";
+static const uint32_t CO_ILE_ZYWE = 30000, CO_ILE_PLIK = 3600000, CO_ILE_OKNO = 300000, CO_ILE_SPIS = 86400000;
 
 struct Ustawienia {
   String adres, stop, linie, kierunki, haslo;   // adres = katalog na GitHub Pages, stop = nazwa pliku
@@ -47,6 +43,8 @@ static volatile bool stopSieci = false, siecStoi = true, plikJest = false;
 // Przyjmuje katalog albo adres dowolnego pliku .txt w tym katalogu. Zwraca katalog z ukośnikiem na końcu.
 static String katalog(String a) {
   a.trim();
+  if (a.startsWith("http://")) a = a.substring(7);
+  if (a.length() && !a.startsWith("https://")) a = "https://" + a;
   if (a.endsWith(".txt")) a = a.substring(0, a.lastIndexOf('/') + 1);
   if (a.length() && !a.endsWith("/")) a += "/";
   return a;
@@ -86,10 +84,17 @@ static void czytajUstawienia() {
 static bool zegarOk() { return time(nullptr) > 1750000000; }
 
 // ---------------------------------------------------------------- pobieranie
+// Biblioteka po rozłączeniu zeruje numer gniazda, a przy następnym stop() zamyka deskryptor 0.
+// Ten numer ma często nasz otwarty plik z rozkładem i traci wtedy końcówkę. Dlatego po każdym stop() wpisujemy -1.
+struct Polaczenie : public WiFiClientSecure {
+  void stop() override { WiFiClientSecure::stop(); sslclient->socket = -1; }
+  ~Polaczenie() { stop(); }
+};
+
 // Czyta odpowiedź kawałkami. Prawda tylko, gdy przyszła cała.
 static bool pobierz(const String& url, size_t limit, const std::function<bool(const uint8_t*, size_t)>& dalej) {
   if (!url.startsWith("https://")) { log_e("adres musi zaczynać się od https://"); return false; }
-  std::unique_ptr<WiFiClientSecure> k(new WiFiClientSecure);
+  std::unique_ptr<Polaczenie> k(new Polaczenie);
   k->setCACertBundle(URZEDY);                // prawdziwe sprawdzanie certyfikatu, bez setInsecure()
   k->setHandshakeTimeout(12);
   HTTPClient h;
@@ -124,7 +129,9 @@ static bool pobierz(const String& url, size_t limit, const std::function<bool(co
     if (millis() - ruch > 8000 || millis() - start > 40000 || stopSieci) ok = false;
   }
   h.end();
-  return ok && ile > 0 && (dl < 0 || ile == (size_t)dl);
+  ok = ok && ile > 0 && (dl < 0 || ile == (size_t)dl);
+  if (!ok) Serial.printf("%s: urwane, %u z %d B po %u ms\n", url.c_str(), (unsigned)ile, dl, (unsigned)(millis() - start));
+  return ok;
 }
 
 // Plik jest dobry, gdy ma nagłówek i na końcu zgadza się liczba wierszy.
@@ -133,6 +140,7 @@ static bool plikDobry(const char* nazwa) {
   if (!f) return false;
   char b[300];
   bool nag = false; int n = 0, koniec = -1;
+  size_t roz = f.size();
   while (f.available()) {
     size_t d = f.readBytesUntil('\n', b, sizeof b - 1); b[d] = 0;
     if (!strncmp(b, "#TMPK1|", 7)) nag = true;
@@ -140,41 +148,33 @@ static bool plikDobry(const char* nazwa) {
     else if (d) n++;
   }
   f.close();
+  if (!nag || koniec != n) Serial.printf("Zły plik: %u B, nagłówek %d, wierszy %d, koniec %d\n", (unsigned)roz, nag, n, koniec);
   return nag && koniec == n;
 }
 
-// Spis przystanków: „plik|nazwa” w każdym wierszu. Zwraca prawdę, gdy plik jest cały.
-static bool czytajSpis(const char* nazwa, std::vector<std::pair<String, String>>& w) {
-  w.clear();
+// Spis wszystkich przystanków dla wyszukiwarki w ustawieniach. Jest dobry, gdy zgadza się liczba wierszy.
+static bool spisDobry(const char* nazwa) {
   File f = LittleFS.open(nazwa, "r");
   if (!f) return false;
-  int ile = -1;
-  while (f.available() && w.size() < 60) {
-    String l = f.readStringUntil('\n'); l.trim();
-    if (l.startsWith("#PRZ1|")) { ile = l.substring(6).toInt(); continue; }
-    int k = l.indexOf('|');
-    if (k > 0) w.push_back({l.substring(0, k), l.substring(k + 1)});
-  }
+  char b[512];
+  size_t d = f.readBytesUntil('\n', b, sizeof b - 1); b[d] = 0;
+  int oczek = strncmp(b, "#PRZ2|", 6) ? -1 : atoi(b + 6), n = 0;
+  while ((d = f.read((uint8_t*)b, sizeof b)) > 0) for (size_t i = 0; i < d; i++) n += b[i] == '\n';
   f.close();
-  return ile > 0 && (int)w.size() == min(ile, 60);
+  return oczek > 0 && n == oczek;
 }
-
-static void pobierzSpis() {
+static bool pobierzSpis() {
   File f = LittleFS.open(PLIK_TMP, "w");
-  if (!f) return;
-  bool ok = pobierz(u.adres + "przystanki.txt", 8000, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
+  if (!f) return false;
+  bool ok = pobierz(u.adres + "spis.txt", 600000, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
   f.close();
-  std::vector<std::pair<String, String>> w;
-  if (ok && czytajSpis(PLIK_TMP, w)) {
-    LittleFS.remove(SPIS); LittleFS.rename(PLIK_TMP, SPIS);
-    bool jest = !u.stop.length();
-    for (auto& x : w) jest |= x.first == u.stop;
-    if (!jest) Serial.printf("Przystanku %s nie ma już w spisie\n", u.stop.c_str());
-  } else LittleFS.remove(PLIK_TMP);
+  ok = ok && spisDobry(PLIK_TMP);
+  if (ok) { LittleFS.remove(SPIS); ok = LittleFS.rename(PLIK_TMP, SPIS); } else LittleFS.remove(PLIK_TMP);
+  Serial.println(ok ? "Spis przystanków pobrany" : "Spisu przystanków nie udało się pobrać");
+  return ok;
 }
 
 static bool pobierzPlik() {
-  pobierzSpis();
   File f = LittleFS.open(PLIK_TMP, "w");
   if (!f) return false;
   bool ok = pobierz(u.adres + (u.stop.length() ? u.stop : String("odjazdy")) + ".txt", 1200000, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
@@ -195,11 +195,11 @@ static bool wczytajPlik() {
   char b[300];
   xSemaphoreTake(blokada, portMAX_DELAY);
   lista.zacznij();
-  while (f.available()) {
+  while (f.available() && !lista.zaOknem) {
     size_t d = f.readBytesUntil('\n', b, sizeof b - 1); b[d] = 0;
     lista.wiersz(b, t);
   }
-  bool ok = lista.kompletny();
+  bool ok = lista.zaOknem ? lista.maNaglowek() : lista.kompletny();   // całość sprawdził już plikDobry()
   xSemaphoreGive(blokada);
   f.close();
   Serial.printf("Rozkład: %d odjazdów w oknie\n", lista.n);
@@ -237,7 +237,7 @@ static bool pobierzZywe(char grupa) {
 }
 
 static void zadanieSieci(void*) {
-  uint32_t plikOst = 0, oknoOst = 0, zyweOst = 0, wifiOst = 0;
+  uint32_t plikOst = 0, oknoOst = 0, zyweOst = 0, wifiOst = 0, spisOst = 0;
   bool pierwszy = true;
   for (;;) {
     if (stopSieci) { siecStoi = true; vTaskDelay(pdMS_TO_TICKS(100)); continue; }
@@ -265,43 +265,53 @@ static void zadanieSieci(void*) {
       for (char* c = g; *c && !stopSieci; c++) wszystkie &= pobierzZywe(*c);
       // Serwer nadpisuje pliki w miejscu i czasem oddaje ucięte. Wtedy próbujemy szybciej.
       if (!wszystkie) zyweOst = (m - CO_ILE_ZYWE + 8000) | 1;
+    } else if (plikJest && (!spisOst || m - spisOst > CO_ILE_SPIS)) {   // na końcu, żeby nie opóźniać odjazdów
+      spisOst = pobierzSpis() ? m | 1 : (m - CO_ILE_SPIS + 600000) | 1;   // po błędzie ponów za 10 min
     }
     vTaskDelay(pdMS_TO_TICKS(200));
   }
 }
 
 // ---------------------------------------------------------------- ustawienia przez telefon
-static String html(const String& s) {
-  String w;
-  for (char c : s) switch (c) {
-    case '&': w += "&amp;"; break; case '<': w += "&lt;"; break; case '>': w += "&gt;"; break;
-    case '"': w += "&quot;"; break; case '\'': w += "&#39;"; break; default: w += c;
-  }
-  return w;
-}
-static String wybor() {                      // lista przystanków z ostatnio pobranego spisu
-  std::vector<std::pair<String, String>> w;
-  czytajSpis(SPIS, w);
-  String s = "<option value=''>Pierwszy z listy</option>";
-  bool jest = !u.stop.length();
-  for (auto& x : w) {
-    bool ten = x.first == u.stop; jest |= ten;
-    s += "<option value='" + html(x.first) + (ten ? "' selected>" : "'>") + html(x.second) + " (" + html(x.first) + ")</option>";
-  }
-  if (!jest) s += "<option value='" + html(u.stop) + "' selected>" + html(u.stop) + " (nie ma go na liście)</option>";
-  return s;
-}
+// Wyszukiwarka przystanków. Listę przeglądarka pobiera z pamięci tablicy (/spis), więc internet nie jest potrzebny.
+static const char SZUKAJ[] PROGMEM = R"HTML(
+<style>#wyn button{all:unset;display:block;box-sizing:border-box;width:100%;padding:10px;margin:4px 0;border:1px solid #888;border-radius:6px;text-align:left;cursor:pointer;line-height:1.35}#wyn small{opacity:.75}#wyb{font-weight:bold;margin:6px 0}</style>
+<label for='szuk'>Przystanek</label><div id='wyb'></div>
+<input id='szuk' autocomplete='off' placeholder='Zmień: wpisz kilka liter, np. bagatela'><div id='wyn'></div>
+<script>(function(){
+var E=function(i){return document.getElementById(i)},S=[],M={},stan=0;
+function up(t){return t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\u0142/g,'l').replace(/[^a-z0-9]+/g,' ').trim()}
+function opis(k){var x=M[k];return x?x.p?x.p.n+', słupek '+x.nr:x.n:k}
+function pokaz(){var k=E('stop').value;E('wyb').textContent='Teraz: '+(k?opis(k):'Rżąka (domyślny)')}
+function guz(a,b,f){var g=document.createElement('button');g.type='button';g.appendChild(document.createTextNode(a));if(b){g.appendChild(document.createElement('br'));var m=document.createElement('small');m.textContent=b;g.appendChild(m)}g.onclick=f;E('wyn').appendChild(g)}
+function czysc(){E('wyn').textContent=''}
+function wybierz(k){if(E('stop').value!=k){E('linie').value='';E('kierunki').value=''}E('stop').value=k;czysc();E('szuk').value='';pokaz();E('wyb').textContent+='. Kliknij Save na dole.'}
+function slupki(x){czysc();guz(x.n+': wszystkie kierunki',x.o,function(){wybierz(x.k)});x.s.forEach(function(y){guz('Słupek '+y.nr,y.o,function(){wybierz(y.k)})})}
+function szukaj(){czysc();var q=up(E('szuk').value);if(!q)return;if(stan<2){E('wyn').textContent=stan?'Brak listy. Najpierw połącz tablicę z internetem i poczekaj 2 minuty.':'Wczytuję listę…';return}
+var c=q.split(' '),w=S.filter(function(x){return c.every(function(z){return x.u.indexOf(z)>=0})});
+w.sort(function(a,b){return (b.u.indexOf(q)==0)-(a.u.indexOf(q)==0)||a.n.localeCompare(b.n,'pl')});
+if(!w.length)E('wyn').textContent='Nie ma takiego przystanku.';
+w.slice(0,15).forEach(function(x){guz(x.n,x.o,function(){x.s.length?slupki(x):wybierz(x.k)})});
+if(w.length>15)E('wyn').appendChild(document.createTextNode('Jest ich więcej, dopisz kilka liter.'))}
+E('szuk').oninput=szukaj;
+E('szuk').onkeydown=function(e){if(e.key=='Enter')e.preventDefault()};
+window.addEventListener('load',function(){pokaz();fetch('/spis').then(function(r){if(!r.ok)throw 0;return r.text()}).then(function(t){var o;t.split('\n').forEach(function(l){var p=l.split('|');if(p.length<3)return;
+if(p[1][0]=='>'){if(o)o.s.push(M[p[0]]={k:p[0],nr:p[1].slice(1),o:p[2],p:o})}else S.push(M[p[0]]=o={k:p[0],n:p[1],o:p[2],u:up(p[1]),s:[]})});stan=S.length?2:1;pokaz();if(E('szuk').value)szukaj()}).catch(function(){stan=1;if(E('szuk').value)szukaj()})})
+})()</script>)HTML";
+
 static void portal() {
   stopSieci = true;
   for (uint32_t t = millis(); !siecStoi && millis() - t < 45000;) delay(50);
   lcd.setBrightness(200);
   String haslo = "    hasło: " + u.haslo, qr = String("WIFI:T:WPA;S:") + SIEC_USTAWIEN + ";P:" + u.haslo + ";;";
-  ekran.komunikat("Ustawienia", "1. Połącz telefon z siecią Tablica-MPK", haslo.c_str(), "2. Otworzy się strona. Jeśli nie: 192.168.4.1", qr.c_str());
+  char tyt[40];
+  snprintf(tyt, sizeof tyt, "Ustawienia (ekran %d/%d)", wersjaEkranu + 1, EkranCYD::WERSJE);
+  ekran.komunikat(tyt, "1. Połącz telefon z siecią Tablica-MPK", haslo.c_str(), "2. Otworzy się strona. Jeśli nie: 192.168.4.1", qr.c_str());
 
   WiFiManager wm;
   struct Pole { const char *id, *opis; String wart; int dl; };
   const Pole pola[] = {
-      {"adres", "Adres rozkładu na GitHubie", u.adres, 160},
+      {"adres", "Adres rozkładu na GitHubie", u.adres.length() ? u.adres : String("https://jumper90.github.io/tablica/"), 160},
       {"linie", "Tylko linie, np. 144,195 (puste = wszystkie)", u.linie, 60},
       {"kierunki", "Tylko kierunki, np. Prądnik (puste = wszystkie)", u.kierunki, 90},
       {"wyglad", "Wygląd: 1 = klapki, 0 = zwykły", String(u.wyglad), 1},
@@ -313,12 +323,11 @@ static void portal() {
       {"negatyw", "Kolory odwrócone jak na negatywie? 1 = popraw", u.negatyw ? "1" : "0", 1},
       {"obrot", "Obraz do góry nogami? 1 = obróć", u.obrot ? "1" : "0", 1}};
   // Wybór przystanku trafia do ukrytego pola "stop", bo biblioteka zna tylko zwykłe pola.
-  String sel = "<label>Przystanek</label><select onchange=\"document.getElementById('stop').value=this.value\">" + wybor() + "</select>";
   std::vector<std::unique_ptr<WiFiManagerParameter>> w;
   for (auto& x : pola) {
     w.emplace_back(new WiFiManagerParameter(x.id, x.opis, x.wart.c_str(), x.dl));
     if (!strcmp(x.id, "adres")) {
-      w.emplace_back(new WiFiManagerParameter(sel.c_str()));
+      w.emplace_back(new WiFiManagerParameter(SZUKAJ));
       w.emplace_back(new WiFiManagerParameter("stop", "", u.stop.c_str(), 40, "type='hidden'", WFM_NO_LABEL));
     }
   }
@@ -329,10 +338,19 @@ static void portal() {
   wm.setTitle("Tablica odjazdów");
   std::vector<const char*> menu = {"wifi", "exit"};
   wm.setMenu(menu);
+  wm.setWebServerCallback([&wm] {
+    wm.server->on("/spis", [&wm] {
+      File f = LittleFS.open(SPIS, "r");
+      if (!f) { wm.server->send(404, "text/plain", ""); return; }
+      wm.server->streamFile(f, "text/plain; charset=utf-8");
+      f.close();
+    });
+  });
   wm.setShowInfoUpdate(false);
   wm.setBreakAfterConfig(true);
   wm.setConnectTimeout(20);
   wm.setConfigPortalTimeout(600);
+  Serial.println("Otwieram siec ustawien Tablica-MPK");
   wm.startConfigPortal(SIEC_USTAWIEN, u.haslo.c_str());
   if (zapisz) {
     auto pole = [&](const char* id) -> String {
@@ -363,6 +381,24 @@ static void portal() {
   ESP.restart();
 }
 
+// Krótkie naciśnięcie BOOT przełącza sterownik ekranu. Osobne zadanie, bo ma działać też przy czarnym ekranie i w ustawieniach.
+static void przyciskBoot(void*) {
+  pinMode(0, INPUT_PULLUP);
+  for (int ile = 0;;) {
+    vTaskDelay(pdMS_TO_TICKS(30));
+    if (digitalRead(0) == LOW) { ile++; continue; }
+    if (ile >= 2 && ile < 100) {             // restart dopiero po puszczeniu, inaczej płytka weszłaby w tryb wgrywania
+      Preferences p;
+      p.begin("tablica", false);
+      p.putInt("ekran", (wersjaEkranu + 1) % EkranCYD::WERSJE);
+      p.end();
+      delay(50);
+      ESP.restart();
+    }
+    ile = 0;
+  }
+}
+
 static bool czyNoc(int godz, int swiatlo) {
   static bool noc = false;
   if (u.prog > 0) {                          // czujnik: im ciemniej, tym większy odczyt; histereza 20%
@@ -379,13 +415,23 @@ void setup() {
   Serial.begin(115200);
   blokada = xSemaphoreCreateMutex();
   czytajUstawienia();
-  lcd.init();
+  {
+    Preferences p;
+    p.begin("tablica", true);
+    wersjaEkranu = p.getInt("ekran", 4) %  /* 4 = ST7789, sprawdzony na prawdziwej płytce */ EkranCYD::WERSJE;
+    p.end();
+  }
+  lcd.wybierz(wersjaEkranu);
+  bool ekranOk = lcd.init();
+  xTaskCreate(przyciskBoot, "boot", 3072, nullptr, 1, nullptr);
   lcd.setRotation(u.obrot ? 3 : 1);
   if (u.negatyw) lcd.invertDisplay(!lcd.getInvert());
-  if (lcd.width() != 320) Serial.println("Nie rozpoznano ekranu. Ustaw PANEL_ILI9341 albo PANEL_ST7789 w platformio.ini.");
+  Serial.printf("Tablica MPK. Ekran: %s, start %s, %dx%d, powod restartu %d, wolna pamiec %u\n", EkranCYD::nazwa(wersjaEkranu),
+                ekranOk ? "ok" : "blad", (int)lcd.width(), (int)lcd.height(), (int)esp_reset_reason(), (unsigned)ESP.getFreeHeap());
   lcd.setBrightness(u.jasnosc * 255 / 100);
   ekran.start();
   if (!LittleFS.begin(true)) Serial.println("Błąd pamięci plików");
+  if (LittleFS.exists("/przystanki.txt")) LittleFS.remove("/przystanki.txt");   // spis ze starszej wersji
   configTzTime("CET-1CEST,M3.5.0,M10.5.0/3", "pl.pool.ntp.org", "tempus1.gum.gov.pl", "time.google.com");
   analogSetPinAttenuation(34, ADC_0db);
   WiFi.mode(WIFI_STA);
