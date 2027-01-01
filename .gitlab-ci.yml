@@ -1,0 +1,15 @@
+# Wersja dla GitLaba. Na GitHubie działa .github/workflows/rozklad.yml, a ten plik jest tam pomijany.
+# Odświeżanie włącza się ręcznie: Build → Pipeline schedules, np. co 6 godzin (23 */6 * * *).
+pages:
+  image: python:3.12-slim
+  timeout: 20 minutes
+  script:
+    - pip install -q tzdata
+    - python rozklad/zbuduj_rozklad.py -k public
+  pages: true
+  artifacts:
+    paths:
+      - public
+    expire_in: 1 day
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH

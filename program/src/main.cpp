@@ -24,11 +24,13 @@ static const char* ZTP = "https://gtfs.ztp.krakow.pl/TripUpdates_";
 static const char* SIEC_USTAWIEN = "Tablica-MPK";
 static const char* PLIK = "/odjazdy.txt";
 static const char* PLIK_TMP = "/nowy.txt";
+static const char* PLIK_ZAP = "/nowy2.txt";
 static const char* SPIS = "/spis.txt";
 static const uint32_t CO_ILE_ZYWE = 30000, CO_ILE_PLIK = 3600000, CO_ILE_OKNO = 300000, CO_ILE_SPIS = 86400000;
+static const int64_t STARY_ROZKLAD = 18 * 3600;   // gdy główne źródło jest starsze, sprawdzamy zapasowe
 
 struct Ustawienia {
-  String adres, stop, linie, kierunki, haslo;   // adres = katalog na GitHub Pages, stop = nazwa pliku
+  String adres, zapas, stop, linie, kierunki, haslo;   // adres i zapas = katalogi z plikami, stop = nazwa pliku
   int jasnosc, noc, nocOd, nocDo, prog, wyglad;  // wyglad: 1 = klapki, 0 = zwykły
   bool negatyw, obrot;
 };
@@ -59,6 +61,7 @@ static void czytajUstawienia() {
   Preferences p;
   p.begin("tablica", false);
   u.adres = katalog(p.getString("adres", ""));   // starsza wersja pamiętała cały adres pliku
+  u.zapas = katalog(p.getString("zapas", ""));
   u.stop = p.getString("stop", "");
   u.linie = p.getString("linie", "");
   u.kierunki = p.getString("kierunki", "");
@@ -134,22 +137,23 @@ static bool pobierz(const String& url, size_t limit, const std::function<bool(co
   return ok;
 }
 
-// Plik jest dobry, gdy ma nagłówek i na końcu zgadza się liczba wierszy.
-static bool plikDobry(const char* nazwa) {
+// Plik jest dobry, gdy ma nagłówek i na końcu zgadza się liczba wierszy. Zwraca czas jego utworzenia albo 0.
+static int64_t plikDobry(const char* nazwa) {
   File f = LittleFS.open(nazwa, "r");
-  if (!f) return false;
+  if (!f) return 0;
   char b[300];
-  bool nag = false; int n = 0, koniec = -1;
+  int64_t czas = 0; int n = 0, koniec = -1;
   size_t roz = f.size();
   while (f.available()) {
     size_t d = f.readBytesUntil('\n', b, sizeof b - 1); b[d] = 0;
-    if (!strncmp(b, "#TMPK1|", 7)) nag = true;
+    if (!strncmp(b, "#TMPK1|", 7)) czas = atoll(b + 7);
     else if (!strncmp(b, "#KONIEC|", 8)) koniec = atoi(b + 8);
     else if (d) n++;
   }
   f.close();
-  if (!nag || koniec != n) Serial.printf("Zły plik: %u B, nagłówek %d, wierszy %d, koniec %d\n", (unsigned)roz, nag, n, koniec);
-  return nag && koniec == n;
+  if (czas > 0 && koniec == n) return czas;
+  Serial.printf("Zły plik: %u B, czas %lld, wierszy %d, koniec %d\n", (unsigned)roz, (long long)czas, n, koniec);
+  return 0;
 }
 
 // Spis wszystkich przystanków dla wyszukiwarki w ustawieniach. Jest dobry, gdy zgadza się liczba wierszy.
@@ -163,29 +167,42 @@ static bool spisDobry(const char* nazwa) {
   f.close();
   return oczek > 0 && n == oczek;
 }
-static bool pobierzSpis() {
-  File f = LittleFS.open(PLIK_TMP, "w");
+static bool sciagnij(const String& url, const char* cel, size_t limit) {
+  File f = LittleFS.open(cel, "w");
   if (!f) return false;
-  bool ok = pobierz(u.adres + "spis.txt", 600000, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
+  bool ok = pobierz(url, limit, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
   f.close();
-  ok = ok && spisDobry(PLIK_TMP);
+  return ok;
+}
+static bool pobierzSpis() {
+  bool ok = false;
+  for (const String* a : {&u.adres, &u.zapas}) {
+    if (!a->length() || stopSieci) continue;
+    ok = sciagnij(*a + "spis.txt", PLIK_TMP, 600000) && spisDobry(PLIK_TMP);
+    if (ok) break;
+  }
   if (ok) { LittleFS.remove(SPIS); ok = LittleFS.rename(PLIK_TMP, SPIS); } else LittleFS.remove(PLIK_TMP);
   Serial.println(ok ? "Spis przystanków pobrany" : "Spisu przystanków nie udało się pobrać");
   return ok;
 }
 
+// Najpierw główny adres. Gdy nie odpowiada albo ma stary rozkład, bierzemy zapasowy, o ile jest nowszy.
 static bool pobierzPlik() {
-  File f = LittleFS.open(PLIK_TMP, "w");
-  if (!f) return false;
-  bool ok = pobierz(u.adres + (u.stop.length() ? u.stop : String("odjazdy")) + ".txt", 1200000, [&](const uint8_t* d, size_t n) { return f.write(d, n) == n; });
-  f.close();
-  if (ok && plikDobry(PLIK_TMP)) {
-    LittleFS.remove(PLIK);
-    if (LittleFS.rename(PLIK_TMP, PLIK)) { Serial.println("Rozkład pobrany"); return true; }
+  String nazwa = (u.stop.length() ? u.stop : String("odjazdy")) + ".txt";
+  int64_t t1 = sciagnij(u.adres + nazwa, PLIK_TMP, 1200000) ? plikDobry(PLIK_TMP) : 0, t2 = 0;
+  if (u.zapas.length() && !stopSieci && time(nullptr) - t1 > STARY_ROZKLAD) {
+    t2 = sciagnij(u.zapas + nazwa, PLIK_ZAP, 1200000) ? plikDobry(PLIK_ZAP) : 0;
+    Serial.printf("Zapasowe źródło: %s\n", !t2 ? "nie działa" : t2 > t1 ? "używam" : "nie jest nowsze");
   }
-  LittleFS.remove(PLIK_TMP);                 // stary, dobry plik zostaje
-  Serial.println("Rozkładu nie udało się pobrać");
-  return false;
+  bool ok = false;
+  if (t1 || t2) {
+    LittleFS.remove(PLIK);
+    ok = LittleFS.rename(t2 > t1 ? PLIK_ZAP : PLIK_TMP, PLIK);
+  }
+  if (LittleFS.exists(PLIK_TMP)) LittleFS.remove(PLIK_TMP);   // gdy się nie udało, stary plik zostaje
+  if (LittleFS.exists(PLIK_ZAP)) LittleFS.remove(PLIK_ZAP);
+  Serial.println(ok ? "Rozkład pobrany" : "Rozkładu nie udało się pobrać");
+  return ok;
 }
 
 static bool wczytajPlik() {
@@ -311,7 +328,8 @@ static void portal() {
   WiFiManager wm;
   struct Pole { const char *id, *opis; String wart; int dl; };
   const Pole pola[] = {
-      {"adres", "Adres rozkładu na GitHubie", u.adres.length() ? u.adres : String("https://jumper90.github.io/tablica/"), 160},
+      {"adres", "Adres rozkładu", u.adres.length() ? u.adres : String("https://jumper90.github.io/tablica/"), 160},
+      {"zapas", "Zapasowy adres rozkładu (może być pusty)", u.zapas, 160},
       {"linie", "Tylko linie, np. 144,195 (puste = wszystkie)", u.linie, 60},
       {"kierunki", "Tylko kierunki, np. Prądnik (puste = wszystkie)", u.kierunki, 90},
       {"wyglad", "Wygląd: 1 = klapki, 0 = zwykły", String(u.wyglad), 1},
@@ -326,7 +344,7 @@ static void portal() {
   std::vector<std::unique_ptr<WiFiManagerParameter>> w;
   for (auto& x : pola) {
     w.emplace_back(new WiFiManagerParameter(x.id, x.opis, x.wart.c_str(), x.dl));
-    if (!strcmp(x.id, "adres")) {
+    if (!strcmp(x.id, "zapas")) {
       w.emplace_back(new WiFiManagerParameter(SZUKAJ));
       w.emplace_back(new WiFiManagerParameter("stop", "", u.stop.c_str(), 40, "type='hidden'", WFM_NO_LABEL));
     }
@@ -357,12 +375,13 @@ static void portal() {
       for (auto& x : w) if (x->getID() && !strcmp(x->getID(), id)) return x->getValue();
       return "";
     };
-    String adres = katalog(pole("adres")), stop = nazwaPliku(pole("stop"));
+    String adres = katalog(pole("adres")), zapas = katalog(pole("zapas")), stop = nazwaPliku(pole("stop"));
     if (adres != u.adres || stop != u.stop) LittleFS.remove(PLIK);   // nie pokazujemy odjazdów z poprzedniego miejsca
     if (adres != u.adres) LittleFS.remove(SPIS);
     Preferences q;
     q.begin("tablica", false);
     q.putString("adres", adres);
+    q.putString("zapas", zapas);
     q.putString("stop", stop);
     q.putString("linie", pole("linie"));
     q.putString("kierunki", pole("kierunki"));

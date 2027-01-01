@@ -6,6 +6,8 @@ Domyślny przystanek to **Rżąka**. Wygląda jak stara tablica z klapkami: lite
 Działa w dwóch krokach. GitHub co 3 godziny robi z rozkładów ZTP mały plik dla każdego Twojego przystanku.
 Tablica pobiera jeden z nich, a co 30 sekund bezpośrednio z ZTP prognozy na żywo.
 
+Obsługa na co dzień: `INSTRUKCJA-OBSLUGI.pdf`. Kopia na drugim koncie: `KOPIA-ZAPASOWA.md`. Obudowa do druku 3D: `obudowa`.
+
 ## Uruchomienie
 
 ### 1. Rozkład na GitHubie (darmowe konto)

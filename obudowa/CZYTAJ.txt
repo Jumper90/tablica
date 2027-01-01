@@ -1,0 +1,46 @@
+TABLICA ODJAZDÓW MPK (MAŁA) - PLIKI DO DRUKU 3D
+
+Płytka została zmierzona 1.01.2027: 86,0 x 50,0 x 8,7 mm, otwory
+78 x 42 mm. Pliki pasują do niej bez zmian.
+
+CO WYDRUKOWAĆ
+5 różnych części, każda po 1 sztuce. Jednostka w plikach: milimetry.
+Części są już ustawione tak, jak mają leżeć na stole.
+
+WSPÓLNE USTAWIENIA
+Technologia:      FDM (druk z filamentu)
+Materiał:         PETG
+Dysza:            0,4 mm
+Warstwa:          0,2 mm
+Podpory:          bez podpór
+Wykończenie:      bez obróbki, prosto z drukarki
+
+CZĘŚCI
+Nr  Część          Kolor      Ścianki  Wypełn.  Wymiary (mm)          Objętość   Masa
+1   Korpus         niebieski  3        20%      106,0 x 75,0 x 30,9   42,3 cm3   48-50 g
+2   Noga           niebieski  6        40%      40,6 x 38,0 x 75,5    35,3 cm3   35-37 g
+3   Oprawa ekranu  biały      3        40%      100,3 x 69,3 x 7,6    12,2 cm3   13-14 g
+4   Stopa          biały      4        30%      114,0 x 114,0 x 17,8  112,2 cm3  88-92 g
+5   Spód stopy     biały      3        40%      111,0 x 111,0 x 3,0   36,2 cm3   35-37 g
+Razem                                                                 238,2 cm3  ok. 218-231 g
+
+"Ścianki" to liczba obrysów. Objętość to pełna bryła z pliku STL.
+Masa to szacunek z podanym wypełnieniem, bez odpadów.
+Niebieski: ok. 82-87 g. Biały: ok. 135-143 g.
+
+KOLORY
+Niebieski jak #1457A8, biały jak #F3F4F1. Najbliższy odcień wystarczy.
+Napis i znaczki na oprawie są w tym pliku wgłębione na 0,8 mm i całość
+jest w jednym kolorze. W projekcie są niebieskie; jeśli druk w dwóch
+kolorach jest możliwy, proszę o osobną cenę.
+
+ZANIM ZAMÓWISZ
+1. Zmierz odstęp od krawędzi wyświetlacza do krawędzi płytki na obu
+   krótkich bokach. Na każdym ma być co najmniej 7,4 mm.
+2. Kup kabel i sprawdź, czy wtyczka kątowa wystaje z gniazda najwyżej
+   11 mm.
+3. Projekt powinna obejrzeć osoba, która się na tym zna.
+
+PRZY SKŁADANIU
+Gniazda USB są po lewej, patrząc na ekran. Obraz trzeba obrócić:
+w ustawieniach tablicy wpisz 1 w polu "Obraz do góry nogami?".
