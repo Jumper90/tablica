@@ -75,6 +75,20 @@ class T(unittest.TestCase):
         d = (p/"rzaka-do-centrum.txt").read_text("utf-8").splitlines()[1:-1]
         s.assertTrue(d and all(int(x.split("|")[0]) < ep(2026,12,26,0,0) for x in d))
         s.assertTrue((p/"koniec.txt").exists())        # przystanek istnieje, choć stąd nic nie odjeżdża
+    def test_cala_siec(s):
+        t = ep(2026,12,25,0,30)
+        kod, w = s.uruchom(t, wszystkie={"dni": 2}); p = s.d / "p"
+        s.assertEqual(kod, 0)
+        s.assertEqual((p/"przystanki.txt").read_text("utf-8"), "#PRZ1|1\nrzaka|Rżąka\n")
+        spis = (p/"spis.txt").read_text("utf-8").splitlines()
+        s.assertEqual(spis, ["#PRZ2|4", "koniec|Koniec|144", "rzaka|Rżąka|144, 195",
+                             "rzaka-01|>01|144 → Prądnik Biały", "rzaka-02|>02|144 → Prądnik / Biały, 195 → Mały Płaszów P+R"])
+        s.assertEqual(len(w), 5)                       # rzaka.txt dalej ma 3 dni z listy
+        d = [l.split("|")[3] for l in (p/"rzaka-02.txt").read_text("utf-8").splitlines()[1:-1]]
+        s.assertEqual(d, ["tn", "t2", "tn"])
+        for l in spis[1:]:
+            x = (p/(l.split("|")[0] + ".txt")).read_text("utf-8").splitlines()
+            s.assertTrue(x[0].startswith("#TMPK1|")); s.assertEqual(x[-1], f"#KONIEC|{len(x) - 2}")
     def test_szukaj(s):
         b = io.StringIO()
         with contextlib.redirect_stdout(b): kod = zr.main(["--szukaj", "RZAKA", "--zip", f"T={s.z}"])

@@ -1,0 +1,31 @@
+name: Proba calej sieci
+# Tylko na gałęzi roboczej. Liczy i sprawdza pliki, niczego nie publikuje.
+on:
+  push:
+    branches: [wszystkie-przystanki]
+permissions:
+  contents: read
+jobs:
+  proba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: /usr/bin/time -v python rozklad/zbuduj_rozklad.py -k public 2> czas.txt; grep -E "Elapsed|Maximum|UWAGA|Error|error" czas.txt; tail -3 czas.txt
+      - run: du -sh public; ls public | wc -l; ls -lS public | head -8; awk -F'|' 'FNR==1{h++} /^#KONIEC/{if($2==0)z++} END{print "puste:",z}' public/*.txt; wc -c public/spis.txt
+      - run: cat public/spis.txt
+      - run: |
+          python - <<'P'
+          import glob
+          k={}
+          for f in glob.glob("public/*.txt"):
+              if f.endswith(("spis.txt","przystanki.txt")): continue
+              for l in open(f,encoding="utf-8"):
+                  if l[0]!="#":
+                      p=l.rstrip("\n").split("|"); k[p[7]]=p[9]
+          print("KIERUNKI",len(k))
+          for a in sorted(k): print("K|"+a+"|"+k[a])
+          P

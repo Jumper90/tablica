@@ -5,7 +5,9 @@
   python rozklad/zbuduj_rozklad.py -k public        pliki dla tablicy
 
 W katalogu wynikowym powstaje:
-  przystanki.txt   spis: #PRZ1|liczba, potem wiersze plik|nazwa
+  przystanki.txt   spis przystanków z config.json: #PRZ1|liczba, potem wiersze plik|nazwa
+  spis.txt         wszystkie przystanki sieci (gdy w config.json jest "wszystkie"): #PRZ2|liczba, potem
+                   plik|nazwa|linie, a pod nim słupki jako plik|>numer|linia kierunek, ...
   <nazwa>.txt      odjazdy z jednego przystanku, np. rzaka.txt
   odjazdy.txt      kopia pierwszego przystanku
 
@@ -105,10 +107,13 @@ def przystanki(z, nazwa="", ids=(), fragment=False):
     return wynik
 
 
-def kursy_przez(z, stopy):
-    """Zwraca wiersze stop_times dla naszych słupków oraz pierwszy i ostatni numer przystanku kursu."""
+def kursy_przez(z, stopy, kursy=None):
+    """Zwraca wiersze stop_times dla naszych słupków oraz pierwszy i ostatni numer przystanku kursu.
+    Z podanym zbiorem kursów pomija pozostałe."""
     nasze, zakres = [], {}
     for w in tabela(z, "stop_times.txt"):
+        if kursy is not None and w["trip_id"] not in kursy:
+            continue
         try:
             nr = int(w["stop_sequence"])
         except ValueError:
@@ -152,7 +157,31 @@ class Dane:
         self.kursy = {w["trip_id"]: w for w in tabela(z, "trips.txt")}
         if any(True for _ in tabela(z, "frequencies.txt")):
             print(f"UWAGA: {grupa}: frequencies.txt nie jest obsługiwany", file=sys.stderr)
-        self.nasze, self.zakres = kursy_przez(z, stopy)
+        uslugi = set().union(*self.akt.values())
+        self.nasze, self.zakres = kursy_przez(z, stopy, {t for t, k in self.kursy.items() if k["service_id"] in uslugi})
+        self.wg_slupka = {}
+        for w in self.nasze:
+            self.wg_slupka.setdefault(w[2], []).append(w)
+        self.polnoc = {d: epoch(d, 0) for d in self.dni}
+        self.opis = {}                         # stop_id -> {(linia, kierunek)} ze wszystkich dni, tylko dla całej sieci
+
+    def zbierz_opisy(self, z):
+        """Ostatni przystanek kursu pomijamy, bo tam się tylko wysiada."""
+        ostatni = {}
+        pary = {}
+        for w in tabela(z, "stop_times.txt"):
+            k = self.kursy.get(w["trip_id"])
+            if k is None or not w["stop_sequence"].isdigit():
+                continue
+            nr, klucz = int(w["stop_sequence"]), (k["route_id"], k.get("trip_headsign", ""))
+            o = ostatni.get(w["trip_id"])
+            if o is None or nr > o[0]:
+                if o and not o[2]:
+                    pary.setdefault(o[1], set()).add(klucz)
+                ostatni[w["trip_id"]] = (nr, w["stop_id"], w.get("pickup_type", "") == "1")
+            elif w.get("pickup_type", "") != "1":
+                pary.setdefault(w["stop_id"], set()).add(klucz)
+        self.opis = {sid: {(czysty(self.linie.get(r, r)), h) for r, h in p} for sid, p in pary.items()}
 
 
 def odjazdy(dane, stopy, cfg, teraz, skroty):
@@ -162,9 +191,7 @@ def odjazdy(dane, stopy, cfg, teraz, skroty):
     tylko_linie = {uprosc(str(x)) for x in cfg.get("linie", [])}
     tylko_kier = [uprosc(x) for x in cfg.get("kierunki", []) if uprosc(x)]
     wynik = []
-    for trip, nr, stop, czas, pickup in dane.nasze:
-        if stop not in stopy:
-            continue
+    for trip, nr, stop, czas, pickup in (w for x in stopy for w in dane.wg_slupka.get(x, ())):
         k = dane.kursy.get(trip)
         s = sekundy(czas)
         # Ostatni przystanek to przyjazd, a nie odjazd. pickup_type 1 = tylko dla wysiadających.
@@ -179,11 +206,89 @@ def odjazdy(dane, stopy, cfg, teraz, skroty):
         skrot = skroty.get(uprosc(kier.split(" przez:")[0]), "")
         for d in dane.dni:
             if k["service_id"] in dane.akt[d]:
-                t = epoch(d, s)
+                t = dane.polnoc[d] + s
                 if teraz - 3600 <= t < koniec:
                     wynik.append((t, d.strftime("%Y%m%d"), dane.grupa, trip, nr, stop, czysty(linia), czysty(kier),
                                   "P" if nr == dane.zakres[trip][0] else "", czysty(skrot)))
     return wynik
+
+
+def naturalnie(tekst):
+    """Klucz sortowania, w którym linia 8 jest przed 52."""
+    return [(0, int(x), "") if x.isdigit() else (1, 0, x) for x in re.findall(r"\d+|\D+", tekst)]
+
+
+def nazwa_pliku(nazwa, zajete):
+    baza = re.sub(r"[^a-z0-9]+", "-", uprosc(nazwa)).strip("-")[:32].strip("-") or "przystanek"
+    plik, nr = baza, 2
+    while plik in zajete:
+        plik, nr = f"{baza}-{nr}", nr + 1
+    zajete.add(plik)
+    return plik
+
+
+def tresc_pliku(nazwa, wiersze, dni, teraz):
+    grupy = "".join(sorted({w[2] for w in wiersze}))
+    wazny = epoch(datetime.fromtimestamp(teraz, STREFA).date() + timedelta(days=dni), 0)
+    return ([f"#TMPK1|{teraz}|{czysty(nazwa)}|{grupy}|{wazny}"] + ["|".join(map(str, w)) for w in wiersze]
+            + [f"#KONIEC|{len(wiersze)}"])
+
+
+def cala_siec(katalog, dane, slup, dni, teraz, skroty, zajete, gotowe):
+    """Plik dla każdego przystanku i każdego słupka w sieci oraz spis do wyszukiwarki w tablicy.
+    slup: grupa -> stop_id -> (nazwa, kod). gotowe: uproszczona nazwa -> plik zrobiony już z config.json."""
+    miejsca = {}                               # uproszczona nazwa -> (nazwa, {nr słupka: {(grupa, stop_id)}})
+    for g in sorted(slup):
+        for sid, (n, kod) in slup[g].items():
+            if not uprosc(n):
+                continue
+            nr = (kod.rsplit("-", 1)[-1] if "-" in kod else kod).strip() or "?"
+            miejsca.setdefault(uprosc(n), (n, {}))[1].setdefault(nr, set()).add((g, sid))
+    spis, ile, bajty, najw = [], 0, 0, (0, "")
+    for klucz, (nazwa, slupki_m) in sorted(miejsca.items()):
+        opisy, wszystko = {}, []
+        for nr, zbior in slupki_m.items():
+            w = [x for g, sid in zbior if g in dane for x in odjazdy(dane[g], {sid}, {"dni": dni}, teraz, skroty)]
+            # Opis z całego rozkładu, a nie z najbliższych dni: w weekend słupek bez kursów nie znika ze spisu.
+            kier = {k for g, sid in zbior if g in dane for k in dane[g].opis.get(sid, ())}
+            if kier:
+                opisy[nr] = (kier, sorted(w))
+                wszystko += w
+        if not opisy:
+            continue
+        plik = gotowe.get(klucz)
+        if not plik:
+            plik = nazwa_pliku(nazwa, zajete)
+            bajty += zapisz(katalog / f"{plik}.txt", tresc_pliku(nazwa, sorted(wszystko), dni, teraz))
+            ile += 1
+        najw = max(najw, (len(wszystko), nazwa))
+        linie = sorted({k[0] for kier, _ in opisy.values() for k in kier}, key=naturalnie)
+        spis.append(f"{plik}|{czysty(nazwa)}|{opis_krotki(linie)}")
+        if len(opisy) < 2:
+            continue
+        for nr, (kier, w) in sorted(opisy.items(), key=lambda x: naturalnie(x[0])):
+            p = nazwa_pliku(f"{plik} {nr}", zajete)
+            bajty += zapisz(katalog / f"{p}.txt", tresc_pliku(nazwa, w, dni, teraz))
+            ile += 1
+            wg_kier = {}
+            for linia, k in kier:
+                wg_kier.setdefault(k, []).append(linia)
+            kolej = sorted(wg_kier.items(), key=lambda x: (-len(x[1]), naturalnie(min(x[1], key=naturalnie)), x[0]))
+            spis.append(f"{p}|>{czysty(nr)}|" + opis_krotki([f"{' '.join(sorted(l, key=naturalnie))} → {czysty(k)}" for k, l in kolej], ", ", 150))
+    zapisz(katalog / "spis.txt", [f"#PRZ2|{len(spis)}"] + spis)
+    print(f"Cała sieć: {len(miejsca)} nazw, {ile} plików, {bajty / 1e6:.1f} MB, spis {len(spis)} wierszy, "
+          f"największy przystanek: {najw[1]} ({najw[0]} odjazdów)")
+    return len(spis)
+
+
+def opis_krotki(czesci, lacznik=", ", limit=90):
+    """Łączy części, póki mieszczą się w limicie znaków."""
+    wynik = ""
+    for c in czesci:
+        if wynik and len(wynik) + len(lacznik) + len(c) > limit:
+            return wynik + "…"
+        wynik += (lacznik if wynik else "") + c
+    return wynik.replace("|", "/")
 
 
 def pobierz(grupa, lokalne):
@@ -247,12 +352,14 @@ def main(argv=None):
     lista = cfg.get("przystanki") or [cfg]
     lista = [{"dni": cfg.get("dni", 3), **p} for p in lista]
     skroty = {uprosc(k): v for k, v in cfg.get("skroty", {}).items()}
+    siec = cfg.get("wszystkie")                # np. {"dni": 2}; brak = tylko przystanki z listy
     stopy = {g: [slupki(z, g, p) for p in lista] for g, z in archiwa.items()}
-    dane = {g: Dane(z, g, set().union(*stopy[g]), max(int(p["dni"]) for p in lista), teraz)
-            for g, z in archiwa.items() if any(stopy[g])}
+    slup = {g: przystanki(z, "", {w["stop_id"] for w in tabela(z, "stops.txt")}) for g, z in archiwa.items()} if siec else {}
+    dane = {g: Dane(z, g, set().union(*stopy[g], slup.get(g, ())), max(int(p["dni"]) for p in lista + ([siec] if siec else [])), teraz)
+            for g, z in archiwa.items() if siec or any(stopy[g])}
     katalog = Path(a.katalog)
     katalog.mkdir(parents=True, exist_ok=True)
-    spis, razem = [], 0
+    spis, razem, zajete, gotowe = [], 0, {"odjazdy", "przystanki", "spis", "index"}, {}
     for i, p in enumerate(lista):
         nasze = {g: stopy[g][i] for g in dane if stopy[g][i]}
         if not nasze:
@@ -263,16 +370,11 @@ def main(argv=None):
         wiersze = sorted(w for g, s in nasze.items() for w in odjazdy(dane[g], s, p, teraz, skroty))
         if not wiersze:
             ostrzez(f"{nazwa}: brak odjazdów. Sprawdź linie i kierunki w config.json.")
-        baza = re.sub(r"[^a-z0-9]+", "-", uprosc(nazwa)).strip("-")[:32] or "przystanek"
-        plik, nr = baza, 2
-        while plik in {x[0] for x in spis} | {"odjazdy", "przystanki"}:
-            plik, nr = f"{baza}-{nr}", nr + 1
-        grupy = "".join(sorted({w[2] for w in wiersze}))
-        dzis = datetime.fromtimestamp(teraz, STREFA).date()
-        wazny = epoch(dzis + timedelta(days=int(p["dni"])), 0)
-        tresc = [f"#TMPK1|{teraz}|{czysty(nazwa)}|{grupy}|{wazny}"]
-        tresc += ["|".join(map(str, w)) for w in wiersze]
-        tresc.append(f"#KONIEC|{len(wiersze)}")
+        plik = nazwa_pliku(nazwa, zajete)
+        tresc = tresc_pliku(nazwa, wiersze, int(p["dni"]), teraz)
+        grupy = tresc[0].split("|")[3]
+        if not any(p.get(x) for x in ("linie", "kierunki", "stop_ids", "nazwa")):
+            gotowe.setdefault(uprosc(nazwa), plik)   # pełny przystanek, cała sieć go nie powtarza
         zapisz(katalog / f"{plik}.txt", tresc)
         if not spis:
             zapisz(katalog / "odjazdy.txt", tresc)
@@ -285,6 +387,10 @@ def main(argv=None):
         print("Brak odjazdów na wszystkich przystankach.", file=sys.stderr)
         return 1
     zapisz(katalog / "przystanki.txt", [f"#PRZ1|{len(spis)}"] + [f"{p}|{n}" for p, n in spis])
+    if siec:
+        for g in dane:
+            dane[g].zbierz_opisy(archiwa[g])
+        cala_siec(katalog, dane, slup, int(siec.get("dni", 2)), teraz, skroty, zajete, gotowe)
     return 0
 
 
@@ -295,8 +401,10 @@ def ostrzez(tekst):
 
 def zapisz(cel, wiersze):
     tmp = cel.with_suffix(".tmp")
-    tmp.write_bytes(("\n".join(wiersze) + "\n").encode("utf-8"))
+    b = ("\n".join(wiersze) + "\n").encode("utf-8")
+    tmp.write_bytes(b)
     os.replace(tmp, cel)
+    return len(b)
 
 
 if __name__ == "__main__":

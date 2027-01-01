@@ -3,6 +3,7 @@
     { "przystanek": "Rżąka" }
   ],
   "dni": 3,
+  "wszystkie": { "dni": 2 },
   "skroty": {
     "Bronowice Wielkie Wschód": "Bronowice W. Ws.",
     "Cmentarz Olszanica": "Cm. Olszanica",
